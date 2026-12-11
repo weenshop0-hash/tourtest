@@ -686,15 +686,6 @@ a.inq-card:active{transform:scale(.97)}
 #dsb[data-s=fail]{border-color:#f87171;cursor:pointer}#dsb[data-s=fail] .dsd{background:#f87171}
 #dsb[data-s=off]{cursor:pointer}
 #dsb button{all:unset;cursor:pointer;color:#e6bd6e;font-weight:700;padding:0 4px}#dsb button[hidden]{display:none}
-#fbb{position:fixed;bottom:18px;left:18px;z-index:90;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:600;color:#fff;background:rgba(20,28,44,.62);border:1px solid rgba(255,255,255,.3);box-shadow:0 8px 24px rgba(0,0,0,.35);backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%);max-width:calc(100vw - 36px);direction:rtl}
-#fbb .dsd{width:9px;height:9px;border-radius:50%;flex:none;background:#9aa4b2}
-#fbb[data-s=saving]{border-color:#f59e0b}#fbb[data-s=saving] .dsd{background:#f59e0b;animation:dspulse 1s ease-in-out infinite}
-#fbb[data-s=ok]{border-color:#34d399}#fbb[data-s=ok] .dsd{background:#34d399}
-#fbb[data-s=fail]{border-color:#f87171;cursor:pointer}#fbb[data-s=fail] .dsd{background:#f87171}
-#fbb[data-s=off]{cursor:pointer}
-#fbb button{all:unset;cursor:pointer;color:#e6bd6e;font-weight:700;padding:0 4px}#fbb button[hidden]{display:none}
-#fbb{bottom:58px}
-#fbb{cursor:pointer}
 @keyframes dspulse{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){#dsb .dsd{animation:none!important}}
 
 /* ======================= v13: بطاقات صغيرة + تنظيم البحث + خريطة رملية + نافذة زجاجية ======================= */
@@ -1709,7 +1700,6 @@ function persist(noDrive){
   const ok=store.set(KEY,{mapst,ui,hero:heroSlides,sites:sites.map(slim),emptyOk:sites.length?0:1,filters:fcfg,kpis,icons:customIcons,theme,regions,favs:[...favs],seeded:1,types:customTypes,labels,baseVer:2,services:customServices,plan:myPlan,contact,tables:savedTables,meAv});
   if(!ok)toast('تعذّر الحفظ الدائم (التخزين ممتلئ أو غير متاح) — التغييرات مؤقتة');
   if(!noDrive&&window.DS&&!window.DS.applying){const c=drvCore();if(c!==lastCore){lastCore=c;window.DS.touch()}}
-  if(window.FBSYNC)FBSYNC.touch();
   if(typeof GSX!=='undefined')GSX.changed(); /* ربط Google Sheet */
 }
 function prep(s){
@@ -2609,117 +2599,9 @@ function driveForm(){
   });
 }
 
-/* ---------------- Firebase Realtime Database: مزامنة فورية بين الأجهزة ----------------
-   - عقدة واحدة sindbad-oman/data = {rev, data} حيث data نص JSON لكل البيانات المشتركة (curShared)
-   - الأحدث (rev) يفوز؛ وإن وُجدت تعديلات محلية لم تُرفع بعد تُدمج مع نسخة السحابة (mergeShared)
-   - الإعداد يُحفظ في localStorage، أو ضعه في FB_DEFAULT ليعمل على كل الأجهزة مباشرة */
-const FBV='13.4.0',FB_PATH='sindbad-oman/data',FBK=KEY+'-fb';
-const FB_DEFAULT={
-  apiKey:"AIzaSyDLWRBNH6jvKUR1kBoGNedFcaDvmoTvoRQ",
-  authDomain:"tour1-77452.firebaseapp.com",
-  databaseURL:"https://tour1-77452-default-rtdb.firebaseio.com",
-  projectId:"tour1-77452",
-  storageBucket:"tour1-77452.firebasestorage.app",
-  messagingSenderId:"387158834872",
-  appId:"1:387158834872:web:33dadf625f1dbae57a3e4d"
-};
-const FB={cfg:null,on:true,ref:null,pushT:0,err:'',last:'',applying:false,live:false};
-try{const x=JSON.parse(localStorage.getItem(FBK)||'null');if(x&&x.cfg){FB.cfg=x.cfg;FB.on=x.on!==false}}catch(e){}
-if(!FB.cfg&&FB_DEFAULT.apiKey&&FB_DEFAULT.projectId)FB.cfg=FB_DEFAULT;
-const fbSaveCfg=()=>{try{localStorage.setItem(FBK,JSON.stringify({cfg:FB.cfg,on:FB.on}))}catch(e){}};
-const fbRev={get:()=>+lsx.get(FBK+'-rev')||0,set:v=>lsx.set(FBK+'-rev',String(v))};
-const fbPend={get:()=>lsx.get(FBK+'-pend')==='1',set:v=>lsx.set(FBK+'-pend',v?'1':'')};
-const fbEl=(()=>{let e=document.getElementById('fbb');if(!e){e=document.createElement('div');e.id='fbb';e.setAttribute('role','status');e.setAttribute('aria-live','polite');e.innerHTML='<span class="dsd"></span><span class="dst"></span>';document.body.appendChild(e);e.onclick=()=>needAdmin(fbForm)}return e})();
-const fbBadge=(st,t)=>{fbEl.dataset.s=st;fbEl.querySelector('.dst').textContent=t;fbEl.title=FB.err||''};
-const fbHm=()=>new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
-const fbLoad=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('تعذّر تحميل مكتبة Firebase (تحقق من الإنترنت)'));document.head.appendChild(s)});
-/* يقبل كائن JS أو JSON كما يعرضه Firebase، ويشتق databaseURL إن غاب */
-function fbParse(txt){
-  /* يقرأ المفاتيح مباشرة من أي نص (كود Firebase كاملًا بما فيه import أو كائن فقط أو JSON) دون الاعتماد على الأقواس */
-  const t=String(txt||''),o={};
-  ['apiKey','authDomain','databaseURL','projectId','storageBucket','messagingSenderId','appId','measurementId'].forEach(k=>{
-    const m=t.match(new RegExp('["\']?'+k+'["\']?\\s*:\\s*["\']([^"\']+)["\']'));if(m)o[k]=m[1].trim();
-  });
-  if(!o.apiKey||!o.projectId)throw new Error('لم أجد apiKey و projectId في النص الملصوق');
-  if(!o.databaseURL)o.databaseURL='https://'+o.projectId+'-default-rtdb.firebaseio.com';
-  return o;
-}
-function fbApply(v,merge){
-  FB.applying=true;
-  try{
-    const remote=JSON.parse(v.data);
-    applyShared(merge?mergeShared(curShared(),remote):remote);
-  }finally{FB.applying=false}
-  FB.last=drvCore();fbRev.set(v.rev);
-}
-function fbPush(now){
-  if(!FB.ref||!FB.on)return Promise.resolve();
-  clearTimeout(FB.pushT);
-  const go=()=>{
-    if(!sites.length)return Promise.resolve();   // لا نرفع قاعدة فارغة فوق بيانات السحابة
-    const core=drvCore(),rev=Date.now();
-    fbBadge('saving','☁ جارٍ المزامنة…');
-    fbRev.set(rev);FB.last=core;                  // قبل set() كي لا نعيد تطبيق نسختنا عند صدى المستمع
-    return FB.ref.set({rev,data:core,at:new Date().toISOString()}).then(()=>{fbPend.set(false);fbBadge('ok','☁ متصل · '+fbHm())})
-      .catch(e=>{FB.err=e.message;fbBadge('fail','☁ فشل الرفع — اضغط للتفاصيل')});
-  };
-  if(now)return go();FB.pushT=setTimeout(go,900);return Promise.resolve();
-}
-/* تعديل جديد في بيانات مشتركة */
-function fbTouch(){
-  if(FB.applying||!FB.on||!FB.cfg)return;
-  if(drvCore()===FB.last)return;                 // تغيّر خاص بالجهاز فقط (ثيم/مظهر) لا يُرفع
-  fbPend.set(true);fbPush(false);
-}
-function fbIncoming(v){
-  const pend=fbPend.get();
-  try{fbApply(v,pend);toast(pend?'تم دمج تعديلاتك مع نسخة Firebase':'تم التحديث من Firebase');if(pend)fbPush(true);else fbBadge('ok','☁ متصل · '+fbHm())}
-  catch(e){FB.err=e.message;fbBadge('fail','☁ بيانات السحابة غير صالحة')}
-}
-async function fbStart(){
-  if(!FB.cfg)return fbBadge('off','☁ غير مربوط بـ Firebase · اضغط للإعداد');
-  if(!FB.on)return fbBadge('off','☁ Firebase متوقف · اضغط للإعداد');
-  fbBadge('saving','☁ جارٍ الاتصال…');
-  try{
-    if(!window.firebase){const b='https://www.gstatic.com/firebasejs/'+FBV+'/firebase-';await fbLoad(b+'app-compat.js');await Promise.all([fbLoad(b+'auth-compat.js'),fbLoad(b+'database-compat.js')])}
-    if(!firebase.apps.length)firebase.initializeApp(FB.cfg);
-    await firebase.auth().signInAnonymously();
-    FB.ref=firebase.database().ref(FB_PATH);
-    const rm=(await FB.ref.once('value')).val();
-    FB.last=drvCore();
-    if(rm&&rm.data){
-      if((rm.rev||0)>fbRev.get())fbIncoming(rm);
-      else if(fbPend.get())await fbPush(true);
-      else fbBadge('ok','☁ متصل · '+fbHm());
-    }else await fbPush(true);
-    FB.ref.on('value',s=>{const v=s.val();if(v&&v.data&&v.rev>fbRev.get()&&v.data!==FB.last)fbIncoming(v)},e=>{FB.err=e.message;fbBadge('fail','☁ رُفضت القراءة — راجع القواعد')});
-    firebase.database().ref('.info/connected').on('value',s=>{if(s.val()){if(fbEl.dataset.s==='fail'&&!fbPend.get())fbBadge('ok','☁ متصل · '+fbHm())}else{FB.err='انقطع الاتصال';fbBadge('fail','☁ غير متصل')}});
-  }catch(e){FB.err=e.message;fbBadge('fail','☁ غير متصل — اضغط للتفاصيل')}
-}
-window.FBSYNC={touch:fbTouch,start:fbStart,get applying(){return FB.applying}};
-addEventListener('pagehide',()=>{if(fbPend.get()&&FB.ref)fbPush(true)});
-function fbForm(){
-  openModal(`<h3>Firebase — مزامنة بين الأجهزة <button class="tbtn mx" style="width:36px;height:36px" aria-label="إغلاق">${svg('x')}</button></h3>
-  <p class="hint" style="margin:-4px 0 10px">تُرفع كل إضافة أو تعديل أو حذف تلقائيًا وتظهر على الأجهزة الأخرى فورًا. الأحدث يفوز. الإعداد يُحفظ في هذا المتصفح فقط ما لم يُوضع في <code>FB_DEFAULT</code> داخل الملف.</p>
-  <div class="frm"><div class="f w">الصق كائن <code dir="ltr">firebaseConfig</code> هنا<textarea id="fbT" dir="ltr" rows="7" placeholder='{ apiKey: "…", authDomain: "…", databaseURL: "…", projectId: "…", appId: "…" }'>${FB.cfg?esc(JSON.stringify(FB.cfg,null,2)):''}</textarea></div></div>
-  <label class="tgck" style="margin:6px 0"><input type="checkbox" id="fbA"${FB.on?' checked':''}> المزامنة مفعّلة</label>
-  <p class="hint" id="fbInfo">${FB.err?'آخر خطأ: '+esc(FB.err):''}</p>
-  <div class="mrow" style="flex-wrap:wrap"><button class="btn pri" id="fbSave" type="button" style="flex:none">${svg('check')}حفظ وربط</button><button class="btn" id="fbUp" type="button">رفع نسختي الآن</button><button class="btn" id="fbDown" type="button">سحب من السحابة</button><button class="btn" id="fbClr" type="button">مسح الإعداد</button></div>`,c=>{
-    const info=t=>{$('#fbInfo').textContent=t};
-    $('#fbSave').onclick=()=>{
-      try{const t=$('#fbT').value.trim();if(t)FB.cfg=fbParse(t);else FB.cfg=null;FB.on=$('#fbA').checked;fbSaveCfg();info('تم الحفظ — جارٍ إعادة التحميل…');setTimeout(()=>location.reload(),500)}
-      catch(e){info('❌ '+e.message)}
-    };
-    $('#fbUp').onclick=()=>{if(!FB.ref){info('غير متصل بعد — احفظ الإعداد أولًا');return}fbPend.set(true);fbPush(true).then(()=>info('تم الرفع'))};
-    $('#fbDown').onclick=()=>{
-      if(!FB.ref){info('غير متصل بعد — احفظ الإعداد أولًا');return}
-      askConfirm('سحب نسخة السحابة سيستبدل بياناتك المحلية غير المرفوعة. متابعة؟',async()=>{
-        try{const v=(await FB.ref.once('value')).val();if(!v||!v.data){toast('لا توجد بيانات في السحابة');return}fbApply(v,false);fbPend.set(false);fbBadge('ok','☁ متصل · '+fbHm());toast('تم السحب من Firebase')}catch(e){toast('تعذّر السحب: '+e.message)}
-      });
-    };
-    $('#fbClr').onclick=()=>askConfirm('مسح إعداد Firebase من هذا المتصفح؟ (بيانات السحابة لا تُحذف)',()=>{try{localStorage.removeItem(FBK);fbRev.set('');fbPend.set(false)}catch(e){}location.reload()});
-  });
-}
+/* ---------------- Firebase: أُزيلت المزامنة مع Firebase — المزامنة بين الأجهزة عبر Google Drive فقط ----------------
+   تنظيف إعدادات Firebase القديمة المحفوظة في المتصفح (لا تمس بيانات المنصة ولا Drive) */
+try{['-fb','-fb-rev','-fb-pend'].forEach(k=>localStorage.removeItem(KEY+k))}catch(e){}
 
 function downloadForm(){
   openModal(`<h3>تنزيل صفحة مستقلة <button class="tbtn mx" style="width:36px;height:36px" aria-label="إغلاق">${svg('x')}</button></h3>
@@ -4366,6 +4248,5 @@ function heroForm(){
 }
 heroReady=true;renderHero();
 DS.start();
-FBSYNC.start();
 })();
 </script></body></html>
