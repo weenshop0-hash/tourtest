@@ -2555,19 +2555,6 @@ window.DS=(function(){
     lastCore=drvCore();setBase(d);p(LK.seen,String(rts));p(LK.ts,String(rts));p(LK.pend,null);
   }
   let pickData=null;
-  /* أول تشغيل لهذه النسخة على جهاز مدير بياناته تختلف عن Drive: لا دمج تلقائي — المستخدم يختار المرجع مرة واحدة */
-  function askPick(d,rts){
-    pickData={d,rts};badge('pick','⚠️ بيانات هذا الجهاز تختلف عن Drive — اضغط لاختيار النسخة الصحيحة');
-    openModal(`<h3>اختيار النسخة المرجعية <button class="tbtn mx" style="width:36px;height:36px" aria-label="إغلاق">${svg('x')}</button></h3>
-      <p class="hint">بيانات هذا الجهاز (<b>${sites.length}</b> موقع) تختلف عن نسخة Drive (<b>${(d.rows||d.sites||[]).length}</b> موقع). اختر مرة واحدة فقط، وبعدها تتزامن كل الأجهزة تلقائيًا.</p>
-      <div class="mrow" style="flex-direction:column;gap:8px;align-items:stretch">
-        <button class="btn pri" id="pkMine" type="button">📤 نسخة هذا الجهاز هي الصحيحة — أرسلها إلى Drive</button>
-        <button class="btn" id="pkDrv" type="button">📥 نسخة Drive هي الصحيحة — استبدل بيانات هذا الجهاز</button>
-      </div><p class="hint" style="margin-top:8px">تُحفظ نسخة احتياطية قبل أي استبدال، ويمكن التراجع من زر «↩ تراجع».</p>`,()=>{
-      $('#pkMine').onclick=()=>{closeModal();D.useMine()};
-      $('#pkDrv').onclick=()=>{closeModal();D.useDrive()};
-    });
-  }
   /* meta=true: فحص خفيف (الطابع الزمني فقط) قبل تنزيل الملف كاملًا */
   async function pull(meta){
     const adm=isAdm();
@@ -2590,12 +2577,11 @@ window.DS=(function(){
       if(rts!==seen||!base||!sameBase(baseOf(curShared()),baseOf(d))){await applyFull(d,rts);ub.hidden=true}
       okBadge();return;
     }
-    /* جهاز مدير */
+    /* جهاز مدير بلا توافق سابق مع Drive: نسخة Drive هي المرجع دائمًا — تُطبَّق تلقائيًا بدون سؤال
+       (لاعتماد نسخة جهاز ما: إعداد Drive ▸ «📤 اعتماد نسخة هذا الجهاز كمرجع») */
     if(!base){
-      const mine=baseOf(curShared()),theirs=baseOf(d);
-      if(sameBase(mine,theirs)){setBase(d);p(LK.seen,String(rts));p(LK.pend,null)}
-      else if(!sites.length){await applyFull(d,rts);toast('تم تحميل البيانات من Drive — '+sites.length+' موقع')}
-      else{p(LK.pend,null);askPick(d,rts);throw Object.assign(new Error('pick'),{pick:true})}
+      if(sameBase(baseOf(curShared()),baseOf(d))){setBase(d);p(LK.seen,String(rts));p(LK.pend,null)}
+      else{await applyFull(d,rts);ub.hidden=false}
     }else if(rts>seen){
       if(g(LK.pend)){
         const before=drvCore();await backup(before);
@@ -2621,7 +2607,6 @@ window.DS=(function(){
     badge('saving','⏳ جلب أحدث نسخة…');
     try{await pull(meta)}catch(e){
       if(empty)$('#notice').classList.remove('on');
-      if(e.pick)return;
       if(e.auth)return badge('fail',isAdm()?'❌ رمز الحماية غير صحيح — راجع إعدادات الربط':'❌ السكربت المنشور قديم — انشر Code.gs الجديد (New version)');
       return fail('pull','❌ تعذّر جلب Drive — سيعاد المحاولة');
     }
