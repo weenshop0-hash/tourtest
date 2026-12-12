@@ -684,7 +684,7 @@ a.inq-card:active{transform:scale(.97)}
 #dsb[data-s=saving]{border-color:#f59e0b}#dsb[data-s=saving] .dsd{background:#f59e0b;animation:dspulse 1s ease-in-out infinite}
 #dsb[data-s=ok]{border-color:#34d399}#dsb[data-s=ok] .dsd{background:#34d399}
 #dsb[data-s=fail]{border-color:#f87171;cursor:pointer}#dsb[data-s=fail] .dsd{background:#f87171}
-#dsb[data-s=off]{cursor:pointer}
+#dsb[data-s=pick]{border-color:#f59e0b;cursor:pointer}#dsb[data-s=pick] .dsd{background:#f59e0b}#dsb[data-s=off]{cursor:pointer}
 #dsb button{all:unset;cursor:pointer;color:#e6bd6e;font-weight:700;padding:0 4px}#dsb button[hidden]{display:none}
 @keyframes dspulse{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){#dsb .dsd{animation:none!important}}
 
@@ -1555,7 +1555,10 @@ const TYPES={
 const TYPE_IDS=Object.keys(TYPES);
 const BASE_TYPE_IDS=TYPE_IDS.slice(); /* الأنواع الأساسية (لاستعادة المحذوف منها) */
 /* يطابق قيمة type_ar باسم النوع أو بأحد مرادفاته (الأسماء القديمة) */
-const typeByLabel=v=>{v=String(v||'').trim();return v?TYPE_IDS.find(x=>TYPES[x].label===v||(TYPES[x].alias||[]).includes(v)):undefined};
+const tKey=v=>norm(v).replace(/[\s\u200c\u200f\u200e]+/g,'');
+const typeByLabel=v=>{v=String(v||'').trim();if(!v)return undefined;
+  const ex=TYPE_IDS.find(x=>TYPES[x].label===v||(TYPES[x].alias||[]).includes(v));if(ex)return ex;
+  const k=tKey(v);return TYPE_IDS.find(x=>tKey(TYPES[x].label)===k||(TYPES[x].alias||[]).some(a=>tKey(a)===k))};
 
 /* ---------------- 3) قاعدة GeoJSON ----------------
    3أ) المحافظات: مضلعات تخطيطية تقريبية [lng,lat]
@@ -1663,16 +1666,18 @@ const DEFAULT_KPIS=[
 const saved=store.get(KEY,null)||window.__SEED||{};
 /* Google Drive (مزامنة تلقائية): الرابط والرمز يُحفظان في localStorage فقط ولا يدخلان الملف المنزَّل.
    لربط كل المتصفحات: افتح الملف بـ Notepad، ابحث عن DRV_PRESET وضع الرابط والرمز بين علامتي الاقتباس ثم احفظ بترميز UTF-8 (لا ترسل الملف لأحد بعد ذلك). */
-const DRV_PRESET={url:'',token:''};
+/* الرابط مدمج داخل الملف (آمن: يسمح بالقراءة فقط). الرمز Token لا يوضع هنا أبدًا — يُدخله المدير على أجهزته فقط */
+const DRV_PRESET={url:'https://script.google.com/macros/s/AKfycbyydvR8GaRKINTHehdiWN-EJCb7vtnX-Iet91CH-fZ-__toNkQPYaxabzRoDdyGcZEJTg/exec',token:''};
 const DRV_RE=/^https:\/\/script\.google(usercontent)?\.com\/\S+$/;
 const lsx={get(k){try{return localStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
-const DU={get:()=>lsx.get(KEY+'-drv-url'),set:v=>lsx.set(KEY+'-drv-url',v)};
+const DU={get:()=>lsx.get(KEY+'-drv-url')||DRV_PRESET.url,set:v=>lsx.set(KEY+'-drv-url',v)};
 const TK={get:()=>lsx.get(KEY+'-drv-token'),set:v=>lsx.set(KEY+'-drv-token',v)};
 const DRV_AUTO={get:()=>lsx.get(KEY+'-drv-auto')!=='0',set:v=>lsx.set(KEY+'-drv-auto',v?'':'0')};
 if(DRV_PRESET.url&&!DU.get())DU.set(DRV_PRESET.url);
 if(DRV_PRESET.token&&!TK.get())TK.set(DRV_PRESET.token);
-const drvOn=()=>DRV_AUTO.get()&&DRV_RE.test(DU.get())&&!!TK.get();
-let sites=(saved.sites&&(saved.sites.length||saved.emptyOk)?saved.sites:(drvOn()?[]:BASE_SITES)).map(s=>Object.assign({photos:[],web:'',wa:'',ig:''},s));
+const drvOn=()=>DRV_AUTO.get()&&DRV_RE.test(DU.get())&&!!TK.get();   /* مدير: قراءة + حفظ */
+const drvRead=()=>DRV_AUTO.get()&&DRV_RE.test(DU.get());               /* أي جهاز: قراءة نسخة Drive */
+let sites=(saved.sites&&(saved.sites.length||saved.emptyOk)?saved.sites:(drvRead()?[]:BASE_SITES)).map(s=>Object.assign({photos:[],web:'',wa:'',ig:''},s));
 let kpis=saved.kpis&&saved.kpis.length?saved.kpis:DEFAULT_KPIS.map(k=>Object.assign({},k));
 /* إعدادات مظهر الخريطة (لكل جهاز): لوحة الألوان + درجة اللون + التضاريس */
 let mapst=Object.assign({pal:'sand',int:50,rel:1,custom:'#c9a46a'},saved.mapst||{});
@@ -2412,9 +2417,41 @@ function idbDo(mode,fn){return new Promise((res,rej)=>{const q=indexedDB.open('o
 const curShared=()=>({filters:fcfg,rows:sites.map(slim),regions,kpis,types:customTypes,services:customServices,labels,icons:customIcons,tables:savedTables,contact,hero:heroSlides});
 const drvCore=()=>JSON.stringify(curShared());
 let lastCore='';
-function mergeShared(L,R){
-  const by=(a,b)=>{const m=new Map();(b||[]).forEach(x=>x&&m.set(x.id,x));(a||[]).forEach(x=>x&&m.set(x.id,x));return[...m.values()]};
-  return {rows:by(L.rows,R.rows||R.sites),regions:by(L.regions,R.regions),kpis:by(L.kpis,R.kpis),types:by(L.types,R.types),services:by(L.services,R.services),tables:by(L.tables,R.tables),labels:Object.assign({},R.labels,L.labels),icons:Object.assign({},R.icons,L.icons),contact:Object.assign({},R.contact,L.contact),hero:(L.hero&&L.hero.length)?L.hero:(R.hero||[]),filters:L.filters||R.filters};
+/* بصمة ثابتة لأي قيمة: ترتيب المفاتيح + حذف الحقول المحسوبة والفارغة كي لا تختلف البصمة بين الأجهزة */
+const SH_ARR=['rows','regions','kpis','types','services','tables'],SH_OBJ=['filters','labels','icons','contact','hero'];
+function stab(v){
+  if(Array.isArray(v))return '['+v.map(stab).join(',')+']';
+  if(v&&typeof v==='object')return '{'+Object.keys(v).filter(k=>k[0]!=='_'&&k!=='km'&&k!=='eta'&&v[k]!=null&&v[k]!==''&&!(Array.isArray(v[k])&&!v[k].length)).sort().map(k=>JSON.stringify(k)+':'+stab(v[k])).join(',')+'}';
+  return JSON.stringify(v===undefined?null:v);
+}
+function fnv(str){let h=0x811c9dc5;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,0x01000193)}return(h>>>0).toString(36)+str.length.toString(36)}
+const hsh=v=>fnv(stab(v));
+/* بصمات نسخة كاملة: لكل عنصر (حسب id) + لكل إعداد */
+function baseOf(d){
+  const b={};d=d||{};
+  SH_ARR.forEach(k=>{const m={};((k==='rows'?(d.rows||d.sites):d[k])||[]).forEach(x=>{if(x&&x.id!=null)m[x.id]=hsh(x)});b[k]=m});
+  SH_OBJ.forEach(k=>b[k]=hsh(d[k]));
+  return b;
+}
+const sameBase=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+/* L = بيانات هذا الجهاز، R = نسخة Drive، B = بصمات آخر نسخة اتفق عليها الجهاز مع Drive */
+function mergeShared(L,R,B){
+  B=B||baseOf({});const o={};
+  SH_ARR.forEach(k=>{
+    const la=(k==='rows'?(L.rows||L.sites):L[k])||[],ra=(k==='rows'?(R.rows||R.sites):R[k])||[],bm=B[k]||{};
+    const lm=new Map(),rm=new Map();la.forEach(x=>x&&lm.set(x.id,x));ra.forEach(x=>x&&rm.set(x.id,x));
+    const ids=[...rm.keys()];lm.forEach((_,id)=>{if(!rm.has(id))ids.push(id)});
+    const res=[];
+    ids.forEach(id=>{
+      const l=lm.get(id),r=rm.get(id),b=bm[id];
+      if(l&&r){const lh=hsh(l),rh=hsh(r);res.push(lh===rh||lh===b?r:l)}          /* لم يتغير محليًا ← نسخة Drive، وإلا تعديلك */
+      else if(l){if(b===undefined||hsh(l)!==b)res.push(l)}                       /* جديد محليًا يبقى · حُذف في Drive ولم يُعدَّل هنا ← يُحذف */
+      else if(r){if(b===undefined||hsh(r)!==b)res.push(r)}                       /* جديد في Drive يُضاف · حذفته هنا ولم يتغير في Drive ← يبقى محذوفًا */
+    });
+    o[k]=res;
+  });
+  SH_OBJ.forEach(k=>{o[k]=(hsh(L[k])===B[k]&&R[k]!==undefined)?R[k]:L[k]});
+  return o;
 }
 function applyShared(d){
   customTypes=Array.isArray(d.types)?d.types:[];
@@ -2435,7 +2472,10 @@ function applyShared(d){
   closePop();update(false);renderKPIs();tourCards();updTrip();renderHero();
 }
 window.DS=(function(){
-  const LK={pend:KEY+'-drv-pend',seen:KEY+'-drv-seen',ts:KEY+'-drv-ts'};
+  const LK={pend:KEY+'-drv-pend',seen:KEY+'-drv-seen',ts:KEY+'-drv-ts',base:KEY+'-drv-base2'};
+  const getBase=()=>{try{return JSON.parse(g(LK.base)||'null')}catch(e){return null}};
+  const setBase=d=>p(LK.base,JSON.stringify(baseOf(d)));
+  const isAdm=()=>!!TK.get();   /* بدون رمز = جهاز عرض: يأخذ نسخة Drive كما هي ولا يرسل شيئًا */
   const g=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
   const p=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
   const DEBOUNCE=1800,RETRY=[5000,15000,45000];
@@ -2448,15 +2488,16 @@ window.DS=(function(){
   ub.onclick=e=>{e.stopPropagation();undo()};
   const hm=()=>new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
   const badge=(st,t)=>{el.dataset.s=st;tx.textContent=t};
-  const offWhy=()=>!DU.get()?'لم يُدخل رابط Apps Script':!DRV_RE.test(DU.get())?'الرابط غير صالح (انسخ رابط /exec كاملًا)':!TK.get()?'لم يُدخل رمز الحماية Token':'المزامنة متوقفة';
+  const offWhy=()=>!DRV_AUTO.get()?'المزامنة متوقفة':!DU.get()?'لم يُدخل رابط Apps Script':!DRV_RE.test(DU.get())?'الرابط غير صالح (انسخ رابط /exec كاملًا)':!TK.get()?'لم يُدخل رمز الحماية Token':'المزامنة متوقفة';
   const offBadge=()=>badge('off','☁️ غير مربوط بـ Drive — '+offWhy()+' · اضغط للإعداد');
   const on=()=>drvOn();
+  const okBadge=()=>badge('ok','✅ متزامن مع Drive '+hm()+' · '+sites.length+' موقع'+(isAdm()?'':' (عرض)')+' · v2');
   el.onclick=()=>{
-    if(el.dataset.s==='off'){admin?driveForm():needAdmin(driveForm)}
-    else if(el.dataset.s==='fail'&&on()){clearTimeout(rt);run(()=>sync())}
+    if(el.dataset.s==='off'||el.dataset.s==='pick'){admin?driveForm():needAdmin(driveForm)}
+    else if(el.dataset.s==='fail'&&drvRead()){clearTimeout(rt);run(()=>sync())}
   };
   async function post(body,unload){
-    const payload=JSON.stringify(Object.assign({},body,{token:TK.get()}));
+    const payload=JSON.stringify(Object.assign({},body,TK.get()?{token:TK.get()}:{}));
     const o={method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:payload,redirect:'follow'};
     let to=0;
     if(unload){if(new Blob([payload]).size<60000)o.keepalive=true}
@@ -2487,14 +2528,15 @@ window.DS=(function(){
   }
   async function push(unload,retried){
     if(!on()||!g(LK.pend))return;
+    if(!getBase()&&!forceNext)return;   /* لا إرسال قبل أول توافق مع Drive (أو اختيار «نسخة هذا الجهاز» صراحة) */
     if(inflight&&!unload)return;
     if(!sites.length){p(LK.pend,null);badge('ok','لا بيانات للحفظ');return}
     inflight=true;
     const ts=+g(LK.ts)||Date.now(),json=JSON.stringify(Object.assign({app:'sindbad-oman',version:3,ts,exported:new Date().toISOString()},curShared()));
     badge('saving','⏳ جارٍ الحفظ…');
     try{
-      const j=await post({action:'drive_save',auto:true,baseTs:+g(LK.seen)||0,force:forceNext||undefined,ts,content:json},unload);
-      forceNext=false;fails=0;p(LK.seen,String(Math.max(+g(LK.seen)||0,+j.ts||ts)));
+      const j=await post({action:'drive_save',client:'sync2',auto:true,baseTs:+g(LK.seen)||0,force:forceNext||undefined,ts,content:json},unload);
+      forceNext=false;fails=0;p(LK.seen,String(Math.max(+g(LK.seen)||0,+j.ts||ts)));setBase(JSON.parse(json));
       if((+g(LK.ts)||ts)===ts){p(LK.pend,null);badge('ok','✅ تم الحفظ '+hm())}
       else{badge('saving','⏳ جارٍ الحفظ…');clearTimeout(timer);timer=setTimeout(()=>run(()=>push()),DEBOUNCE)}
     }catch(e){
@@ -2504,67 +2546,123 @@ window.DS=(function(){
       else fail('push');
     }finally{inflight=false}
   }
-  async function pull(){
-    const j=await post({action:'drive_latest'});
+  /* تطبيق نسخة Drive كاملة على هذا الجهاز (بدون دمج) */
+  async function applyFull(d,rts){
+    const before=drvCore();
+    await backup(before);
+    D.applying=true;
+    try{applyShared(d)}catch(err){try{applyShared(JSON.parse(before))}catch(_){}throw err}finally{D.applying=false}
+    lastCore=drvCore();setBase(d);p(LK.seen,String(rts));p(LK.ts,String(rts));p(LK.pend,null);
+  }
+  let pickData=null;
+  /* أول تشغيل لهذه النسخة على جهاز مدير بياناته تختلف عن Drive: لا دمج تلقائي — المستخدم يختار المرجع مرة واحدة */
+  function askPick(d,rts){
+    pickData={d,rts};badge('pick','⚠️ بيانات هذا الجهاز تختلف عن Drive — اضغط لاختيار النسخة الصحيحة');
+    openModal(`<h3>اختيار النسخة المرجعية <button class="tbtn mx" style="width:36px;height:36px" aria-label="إغلاق">${svg('x')}</button></h3>
+      <p class="hint">بيانات هذا الجهاز (<b>${sites.length}</b> موقع) تختلف عن نسخة Drive (<b>${(d.rows||d.sites||[]).length}</b> موقع). اختر مرة واحدة فقط، وبعدها تتزامن كل الأجهزة تلقائيًا.</p>
+      <div class="mrow" style="flex-direction:column;gap:8px;align-items:stretch">
+        <button class="btn pri" id="pkMine" type="button">📤 نسخة هذا الجهاز هي الصحيحة — أرسلها إلى Drive</button>
+        <button class="btn" id="pkDrv" type="button">📥 نسخة Drive هي الصحيحة — استبدل بيانات هذا الجهاز</button>
+      </div><p class="hint" style="margin-top:8px">تُحفظ نسخة احتياطية قبل أي استبدال، ويمكن التراجع من زر «↩ تراجع».</p>`,()=>{
+      $('#pkMine').onclick=()=>{closeModal();D.useMine()};
+      $('#pkDrv').onclick=()=>{closeModal();D.useDrive()};
+    });
+  }
+  /* meta=true: فحص خفيف (الطابع الزمني فقط) قبل تنزيل الملف كاملًا */
+  async function pull(meta){
+    const adm=isAdm();
+    if(meta){
+      try{const m=await post({action:adm?'drive_meta':'public_meta'});
+        if(!m.empty&&(+m.ts||0)<=(+g(LK.seen)||0)&&getBase()){if(!g(LK.pend))okBadge();return}}
+      catch(e){if(e.auth)throw e}      /* سكربت قديم بلا meta ← جلب كامل */
+    }
+    const j=await post({action:adm?'drive_latest':'public_latest'});
     let d=null,bad=false;
     if(j.content){try{d=JSON.parse(j.content);if(!d||!Array.isArray(d.rows||d.sites))throw 0}catch(_){d=null;bad=true}}
-    if(!d){if(sites.length)p(LK.pend,'1');if(bad){forceNext=true;toast('ملف Drive غير صالح — بقيت بياناتك المحلية وستُرسل')}return}
-    const rts=+d.ts||+j.ts||0,seen=sites.length?(+g(LK.seen)||0):0;let pend=!!g(LK.pend);
-    if(!seen&&!pend&&(+g(LK.ts)||0)>rts)pend=true;
-    if(rts>seen){
-      const before=drvCore();await backup(before);
-      pend=pend||!!g(LK.pend);
-      D.applying=true;
-      try{
-        if(pend){applyShared(mergeShared(curShared(),d));p(LK.ts,String(Date.now()))}
-        else{applyShared(d);p(LK.ts,String(rts))}
-      }catch(err){try{applyShared(JSON.parse(before))}catch(_){}D.applying=false;throw err}
-      finally{D.applying=false}
-      lastCore=drvCore();p(LK.seen,String(rts));
-      if(pend)p(LK.pend,'1');else p(LK.pend,null);
-      ub.hidden=false;
-      toast(pend?'تم دمج تعديلاتك مع نسخة Drive':'تم تحديث البيانات من Drive — '+sites.length+' موقع');
-    }else if(!pend)p(LK.pend,null);
-    if(!g(LK.pend))badge('ok','✅ متزامن مع Drive '+hm());
+    if(!d){
+      if(adm){if(sites.length){p(LK.pend,'1');if(!j.content)forceNext=true}if(bad){forceNext=true;toast('ملف Drive غير صالح — بقيت بياناتك المحلية وستُرسل')}}
+      else badge('fail','لا توجد بيانات على Drive بعد');
+      return;
+    }
+    const rts=+d.ts||+j.ts||0,seen=sites.length?(+g(LK.seen)||0):0,base=getBase();
+    /* جهاز عرض: نسخة Drive كما هي دائمًا */
+    if(!adm){
+      if(rts!==seen||!base||!sameBase(baseOf(curShared()),baseOf(d))){await applyFull(d,rts);ub.hidden=true}
+      okBadge();return;
+    }
+    /* جهاز مدير */
+    if(!base){
+      const mine=baseOf(curShared()),theirs=baseOf(d);
+      if(sameBase(mine,theirs)){setBase(d);p(LK.seen,String(rts));p(LK.pend,null)}
+      else if(!sites.length){await applyFull(d,rts);toast('تم تحميل البيانات من Drive — '+sites.length+' موقع')}
+      else{p(LK.pend,null);askPick(d,rts);throw Object.assign(new Error('pick'),{pick:true})}
+    }else if(rts>seen){
+      if(g(LK.pend)){
+        const before=drvCore();await backup(before);
+        D.applying=true;
+        try{applyShared(mergeShared(curShared(),d,base))}catch(err){try{applyShared(JSON.parse(before))}catch(_){}D.applying=false;throw err}finally{D.applying=false}
+        lastCore=drvCore();setBase(d);p(LK.seen,String(rts));p(LK.ts,String(Date.now()));
+        if(sameBase(baseOf(curShared()),baseOf(d)))p(LK.pend,null);else p(LK.pend,'1');
+        ub.hidden=false;toast('تم دمج تعديلاتك مع أحدث نسخة على Drive');
+      }else{await applyFull(d,rts);ub.hidden=false;toast('تم تحديث البيانات من Drive — '+sites.length+' موقع')}
+    }
+    if(!g(LK.pend))okBadge();
   }
-  async function sync(){
-    if(!on())return offBadge();
+  D.useMine=()=>{if(!isAdm())return toast('أدخل رمز الحماية أولًا');pickData=null;forceNext=true;p(LK.ts,String(Date.now()));p(LK.pend,'1');badge('saving','⏳ جارٍ إرسال نسخة هذا الجهاز…');run(()=>push())};
+  D.useDrive=()=>{
+    const go=async d=>{await applyFull(d.d,d.rts);ub.hidden=false;okBadge();toast('تم استبدال البيانات بنسخة Drive — '+sites.length+' موقع')};
+    if(pickData){const x=pickData;pickData=null;return run(()=>go(x))}
+    badge('saving','⏳ جلب نسخة Drive…');
+    run(async()=>{try{const j=await post({action:isAdm()?'drive_latest':'public_latest'});const d=JSON.parse(j.content||'null');if(!d||!Array.isArray(d.rows||d.sites))throw new Error('لا توجد نسخة صالحة على Drive');await go({d,rts:+d.ts||+j.ts||0})}catch(e){badge('fail','❌ '+(e.message||'تعذّر الجلب'))}});
+  };
+  async function sync(meta){
+    if(!drvRead())return offBadge();
     const empty=!sites.length;if(empty)showNotice('جارٍ جلب البيانات من Drive…',60000);
     badge('saving','⏳ جلب أحدث نسخة…');
-    try{await pull()}catch(e){
+    try{await pull(meta)}catch(e){
       if(empty)$('#notice').classList.remove('on');
-      if(e.auth)return badge('fail','❌ رمز الحماية غير صحيح — راجع إعدادات الربط');
+      if(e.pick)return;
+      if(e.auth)return badge('fail',isAdm()?'❌ رمز الحماية غير صحيح — راجع إعدادات الربط':'❌ السكربت المنشور قديم — انشر Code.gs الجديد (New version)');
       return fail('pull','❌ تعذّر جلب Drive — سيعاد المحاولة');
     }
     if(empty)$('#notice').classList.remove('on');
-    if(g(LK.pend))await push();
-    setTimeout(()=>{shrinkIcons();migratePhotos()},1500);
+    if(isAdm()&&g(LK.pend))await push();
+    if(isAdm()&&!meta)setTimeout(()=>{shrinkIcons();migratePhotos()},1500);
   }
   D.bump=()=>{p(LK.ts,String(Date.now()));D.touch(true)};
   D.touch=force=>{
     if(D.applying)return;
+    if(drvRead()&&!isAdm()){badge('fail','ℹ️ تعديلك محلي فقط — أدخل رمز الحماية ليُحفظ في Drive');return}
+    if(pickData)return;   /* بانتظار اختيار النسخة المرجعية */
     p(LK.pend,'1');if(!force)p(LK.ts,String(Date.now()));
     if(!on())return offBadge();
     badge('saving','⏳ جارٍ الحفظ…');clearTimeout(timer);timer=setTimeout(()=>run(()=>push()),DEBOUNCE);
   };
-  D.start=()=>{lastCore=drvCore();if(!on())return offBadge();run(()=>sync())};
+  D.start=()=>{lastCore=drvCore();if(!drvRead())return offBadge();run(()=>sync())};
+  /* فحص دوري كل دقيقة + عند الرجوع للصفحة: كل الأجهزة تعرض نفس نسخة Drive */
+  const poll=()=>{if(drvRead()&&!inflight&&!pickData&&!g(LK.pend)&&document.visibilityState==='visible'&&navigator.onLine!==false)run(()=>sync(true))};
+  setInterval(poll,60000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')poll()});
   D.test=async()=>{const r=await post({action:'diag'});return r};
   D.call=body=>{if(!on())return Promise.reject(new Error('غير مربوط بـ Drive'));return post(body)};
   const flush=unload=>{clearTimeout(timer);if(g(LK.pend)&&on()&&!inflight)push(unload)};
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush(true)});
   addEventListener('pagehide',()=>flush(true));
   addEventListener('beforeunload',()=>flush(true));
-  addEventListener('online',()=>{fails=0;clearTimeout(rt);if(on())run(()=>sync())});
+  addEventListener('online',()=>{fails=0;clearTimeout(rt);if(drvRead())run(()=>sync())});
   return D;
 })();
 function driveForm(){
   openModal(`<h3>Google Drive — المزامنة التلقائية <button class="tbtn mx" style="width:36px;height:36px" aria-label="إغلاق">${svg('x')}</button></h3>
-  <p class="hint" style="margin:-4px 0 10px">تُحفظ كل إضافة أو تعديل أو حذف في Drive تلقائيًا، وتُجلب أحدث نسخة عند فتح الصفحة. الرابط والرمز يُحفظان في هذا المتصفح فقط.</p>
+  <p class="hint" style="margin:-4px 0 10px">تُحفظ كل إضافة أو تعديل أو حذف في Drive تلقائيًا، وتُجلب أحدث نسخة عند فتح الصفحة. رابط السكربت مدمج في الملف فتعرض كل الأجهزة نسخة Drive نفسها؛ الرمز يُحفظ في هذا المتصفح فقط ويلزم للحفظ والتعديل.</p>
   <div class="frm"><div class="f w">رابط Apps Script (/exec)<input id="dvU" dir="ltr" value="${esc(DU.get())}" placeholder="https://script.google.com/macros/s/…/exec"></div>
   <div class="f w">رمز الحماية Token (16 خانة فأكثر)<input id="dvT" dir="ltr" type="password" autocomplete="off" value="${esc(TK.get())}"></div></div>
   <label class="tgck" style="margin:6px 0"><input type="checkbox" id="dvA"${DRV_AUTO.get()?' checked':''}> المزامنة التلقائية (حفظ + جلب)</label>
   <p class="hint" id="dvInfo"></p>
   <div class="mrow" style="flex-wrap:wrap"><button class="btn" id="dvTest" type="button">اختبار الاتصال</button><button class="btn pri" id="dvSave" type="button" style="flex:none">${svg('check')}حفظ الإعداد وبدء المزامنة</button></div>
+  <h4 class="dayh" style="margin-top:14px">توحيد البيانات بين الأجهزة</h4>
+  <p class="hint">إن اختلفت الأعداد بين جهازين: اعتمد النسخة الصحيحة من الجهاز الصحيح، أو اجلب نسخة Drive على الجهاز المختلف.</p>
+  <div class="mrow" style="flex-wrap:wrap"><button class="btn" id="dvPull" type="button">📥 جلب نسخة Drive كاملة (استبدال بيانات هذا الجهاز)</button><button class="btn" id="dvPush" type="button">📤 اعتماد نسخة هذا الجهاز كمرجع وإرسالها</button></div>
   <h4 class="dayh" style="margin-top:14px">رمز الربط السريع (لنقل الإعداد بين المتصفحات)</h4>
   <p class="hint">الرمز كلمة سر — لا تُرسله في مجموعات.</p>
   <div class="mrow" style="flex-wrap:wrap"><button class="btn" id="dvCopy" type="button">${svg('copy')}نسخ رمز الربط</button></div>
@@ -2583,6 +2681,8 @@ function driveForm(){
       try{const r=await DS.test();info(r.folderAccess?('✅ الاتصال سليم'+(r.tokenConfigured?'':' — لكن TOKEN غير مضبوط في Script properties')+(r.dataFileExists?' · ملف البيانات موجود':' · لا يوجد ملف بيانات بعد')):'❌ لا يستطيع السكربت الوصول للمجلد — شغّل دالة من المحرر ووافق على الصلاحيات')}
       catch(e){info('❌ '+(e&&e.name==='AbortError'?'انتهت المهلة':(e&&e.message)||'فشل الاتصال')+(e&&e.message==='Failed to fetch'?' — تحقق من الرابط/الإنترنت، أو افتح الصفحة كملف مستقل':''))}
     };
+    $('#dvPull').onclick=()=>askConfirm('استبدال بيانات هذا الجهاز ('+sites.length+' موقع) بنسخة Drive؟ تُحفظ نسخة احتياطية للتراجع.',()=>{info('جارٍ جلب نسخة Drive…');DS.useDrive()});
+    $('#dvPush').onclick=()=>{if(!drvOn()){info('أدخل رمز الحماية واحفظ أولًا');return}askConfirm('اعتماد نسخة هذا الجهاز ('+sites.length+' موقع) كمرجع واستبدال نسخة Drive بها؟ ستأخذها كل الأجهزة.',()=>{info('جارٍ الإرسال…');DS.useMine()})};
     $('#dvCopy').onclick=()=>{
       const u=DU.get(),t=TK.get();if(!u||!t){toast('أدخل الرابط والرمز واحفظ أولًا');return}
       const code='MD1.'+btoa(unescape(encodeURIComponent(JSON.stringify({u,t}))));
