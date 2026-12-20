@@ -1690,7 +1690,7 @@ let favs=new Set(saved.favs||[]);
 let customTypes=saved.types||[];
 customTypes.forEach(t=>{TYPES[t.id]={label:t.label,color:t.color,icon:IC[t.icon]||IC.pin,syn:[norm(t.label)]};if(!TYPE_IDS.includes(t.id))TYPE_IDS.push(t.id)});
 let labels=saved.labels||{};
-let customServices=saved.services||[];customServices.forEach(x=>SERV[x.id]=x.label);
+let customServices=saved.services||[];   /* تُضاف إلى SERV بعد تعريفه (أدناه) — استدعاؤها هنا كان يوقف الصفحة عند وجود خدمات مخصّصة */
 let myPlan=Object.assign({name:'خطتي',start:'08:00'},saved.plan||{});
 let contact=Object.assign({name:'أحمد الغساني',wa:'93690033',ig:'standsrent'},saved.contact||{});
 let savedTables=Array.isArray(saved.tables)?saved.tables:[];
@@ -1749,6 +1749,7 @@ function fxHas(c,s,v){
 }
 /* مواسم الزيارة والوسوم السياحية */
 const SERV={park:'مواقف',wc:'دورات مياه',food:'مطاعم / كوفي'};
+customServices.forEach(x=>{if(x&&x.id)SERV[x.id]=x.label});
 const TAGS={fam:'مناسب للعائلات',x4:'يحتاج دفع رباعي',ph:'تصوير',swim:'سباحة',hike:'مشي وتسلق',free:'دخول مجاني'};
 const SEAS={winter:'الشتاء (أكتوبر–أبريل)',khareef:'الخريف (يونيو–سبتمبر)',all:'طوال العام'};
 function seasonOf(s){return s.season||(s.gov==='dhofar'?'khareef':['beach','wadi','mountain','desert'].includes(s.type)?'winter':'all')}
