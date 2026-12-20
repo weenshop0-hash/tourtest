@@ -1671,7 +1671,10 @@ const DRV_PRESET={url:'https://script.google.com/macros/s/AKfycbyydvR8GaRKINTHeh
 const DRV_RE=/^https:\/\/script\.google(usercontent)?\.com\/\S+$/;
 const lsx={get(k){try{return localStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
 const DU={get:()=>lsx.get(KEY+'-drv-url')||DRV_PRESET.url,set:v=>lsx.set(KEY+'-drv-url',v)};
-const TK={get:()=>lsx.get(KEY+'-drv-token'),set:v=>lsx.set(KEY+'-drv-token',v)};
+const ssx={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
+/* الرمز: إما محفوظ يدويًا في هذا المتصفح (localStorage) أو مفكوك من كلمة المدير لهذه الجلسة فقط (sessionStorage) */
+const TK={get:()=>lsx.get(KEY+'-drv-token')||ssx.get(KEY+'-drv-tks'),set:v=>lsx.set(KEY+'-drv-token',v)};
+const TKS={set:v=>ssx.set(KEY+'-drv-tks',v),get:()=>ssx.get(KEY+'-drv-tks')};
 const DRV_AUTO={get:()=>lsx.get(KEY+'-drv-auto')!=='0',set:v=>lsx.set(KEY+'-drv-auto',v?'':'0')};
 if(DRV_PRESET.url&&!DU.get())DU.set(DRV_PRESET.url);
 if(DRV_PRESET.token&&!TK.get())TK.set(DRV_PRESET.token);
@@ -1690,6 +1693,27 @@ let favs=new Set(saved.favs||[]);
 let customTypes=saved.types||[];
 customTypes.forEach(t=>{TYPES[t.id]={label:t.label,color:t.color,icon:IC[t.icon]||IC.pin,syn:[norm(t.label)]};if(!TYPE_IDS.includes(t.id))TYPE_IDS.push(t.id)});
 let labels=saved.labels||{};
+/* ====== تفعيل الحفظ بكلمة المدير ======
+   drvAuth = {v,salt,it,ver,iv,ct}: ver للتحقق من كلمة المدير، ct = رمز الحماية مشفّرًا بـ AES-GCM بمفتاح مشتق من كلمة المدير (PBKDF2-SHA256).
+   تُحفظ مع البيانات في Drive، فتعمل كلمة المدير على أي جهاز. لا قيمة لها بدون كلمة المدير. */
+let drvAuth=(saved.auth&&saved.auth.ct)?saved.auth:null;
+const AUTH_ITER=310000;
+const u8b64=u=>{let s='';u.forEach(c=>s+=String.fromCharCode(c));return btoa(s)},b64u8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const u8hex=u=>[...u].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function authBits(pw,salt,it){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:it},k,512))}
+async function authMake(pw,token){
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),bits=await authBits(pw,salt,AUTH_ITER);
+  const key=await crypto.subtle.importKey('raw',bits.slice(32),'AES-GCM',false,['encrypt']);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(token)));
+  return {v:1,salt:u8b64(salt),it:AUTH_ITER,ver:u8hex(bits.slice(0,32)),iv:u8b64(iv),ct:u8b64(ct),at:Date.now()};
+}
+/* يرجع الرمز إن كانت الكلمة صحيحة، وإلا null */
+async function authOpen(pw,a){
+  const bits=await authBits(pw,b64u8(a.salt),+a.it||AUTH_ITER);if(u8hex(bits.slice(0,32))!==a.ver)return null;
+  const key=await crypto.subtle.importKey('raw',bits.slice(32),'AES-GCM',false,['decrypt']);
+  try{return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64u8(a.iv)},key,b64u8(a.ct)))}catch(e){return null}
+}
+const canSave=()=>!drvRead()||!!TK.get();   /* بدون Drive: الحفظ محلي كالسابق */
 let customServices=saved.services||[];   /* تُضاف إلى SERV بعد تعريفه (أدناه) — استدعاؤها هنا كان يوقف الصفحة عند وجود خدمات مخصّصة */
 let myPlan=Object.assign({name:'خطتي',start:'08:00'},saved.plan||{});
 let contact=Object.assign({name:'أحمد الغساني',wa:'93690033',ig:'standsrent'},saved.contact||{});
@@ -1702,7 +1726,7 @@ document.body.dataset.theme=theme;
 let admin=false;
 try{admin=sessionStorage.getItem('oman-admin')==='1'}catch(e){}
 function persist(noDrive){
-  const ok=store.set(KEY,{mapst,ui,hero:heroSlides,sites:sites.map(slim),emptyOk:sites.length?0:1,filters:fcfg,kpis,icons:customIcons,theme,regions,favs:[...favs],seeded:1,types:customTypes,labels,baseVer:2,services:customServices,plan:myPlan,contact,tables:savedTables,meAv});
+  const ok=store.set(KEY,{mapst,ui,hero:heroSlides,sites:sites.map(slim),emptyOk:sites.length?0:1,filters:fcfg,kpis,icons:customIcons,theme,regions,favs:[...favs],seeded:1,types:customTypes,labels,baseVer:2,services:customServices,plan:myPlan,contact,tables:savedTables,meAv,auth:drvAuth});
   if(!ok)toast('تعذّر الحفظ الدائم (التخزين ممتلئ أو غير متاح) — التغييرات مؤقتة');
   if(!noDrive&&window.DS&&!window.DS.applying){const c=drvCore();if(c!==lastCore){lastCore=c;window.DS.touch()}}
   if(typeof GSX!=='undefined')GSX.changed(); /* ربط Google Sheet */
@@ -2118,11 +2142,24 @@ function pinModal(then){
   openModal(`<h3>صلاحية المدير <button class="tbtn mx" style="width:36px;height:36px" aria-label="إغلاق">${svg('x')}</button></h3><div class="frm"><div class="f w">كلمة المرور<input type="password" id="pin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="••••••"></div></div><p class="hint">أدخل كلمة مرور المدير للمتابعة.</p><div class="mrow"><button class="btn pri" id="pinOk" style="flex:none">دخول</button></div>`,c=>{
     const go=()=>{
       const now=Date.now();if(now<pwLock){toast('محاولات كثيرة — انتظر '+Math.ceil((pwLock-now)/1000)+' ثانية');return}
-      if(pwHash($('#pin').value)===ADMIN_HASH){pwFails=0;closeModal();setAdmin(true);toast('مرحبًا بك في وضع المدير');then&&then()}else{pwFails++;if(pwFails>=3)pwLock=Date.now()+Math.min(60,(pwFails-2)*5)*1000;$('#pin').value='';$('#pin').placeholder='كلمة المرور غير صحيحة';c.animate([{transform:'translateX(0)'},{transform:'translateX(-10px)'},{transform:'translateX(10px)'},{transform:'translateX(0)'}],{duration:300})}};
+      const pw=$('#pin').value;
+      if(!drvAuth&&drvRead()&&!sites.length&&window.DS&&!DS.loaded){toast('انتظر لحظة حتى تُحمَّل البيانات من Drive ثم أعد المحاولة');return}
+      if(drvAuth){   /* التفعيل بكلمة المدير: التحقق + فك الرمز (يستغرق لحظة) */
+        $('#pinOk').disabled=true;$('#pinOk').textContent='جارٍ التحقق…';
+        authOpen(pw,drvAuth).then(tok=>{
+          if(tok){pwFails=0;TKS.set(tok);closeModal();setAdmin(true);toast('مرحبًا بك في وضع المدير — الحفظ في Drive مفعّل');DS.start();then&&then()}
+          else bad();
+        }).catch(()=>{toast('تعذّر التحقق — هذا المتصفح لا يدعم التشفير',1);bad()}).finally(()=>{const b=$('#pinOk');if(b){b.disabled=false;b.textContent='دخول'}});
+        return;
+      }
+      if(pwHash(pw)===ADMIN_HASH){pwFails=0;closeModal();setAdmin(true);toast('مرحبًا بك في وضع المدير');then&&then()}else bad();
+    };
+    const bad=()=>{pwFails++;if(pwFails>=3)pwLock=Date.now()+Math.min(60,(pwFails-2)*5)*1000;$('#pin').value='';$('#pin').placeholder='كلمة المرور غير صحيحة';c.animate([{transform:'translateX(0)'},{transform:'translateX(-10px)'},{transform:'translateX(10px)'},{transform:'translateX(0)'}],{duration:300})};
     $('#pinOk').onclick=go;$('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')go()});setTimeout(()=>$('#pin').focus(),80);
   });
 }
-const needAdmin=fn=>admin?fn():pinModal(fn);
+const noSaveMsg=()=>toast(drvAuth?'الحفظ في Drive غير مفعّل على هذا الجهاز — اخرج من وضع المدير وادخل بكلمة المدير من جديد':'الحفظ في Drive غير مفعّل على هذا الجهاز — فعّله من إعداد Drive («تفعيل الحفظ بكلمة المدير») أو أدخل رمز الحماية',1);
+const needAdmin=fn=>admin?(canSave()?fn():noSaveMsg()):pinModal(()=>canSave()?fn():noSaveMsg());
 function toggleFav(id){favs.has(id)?favs.delete(id):favs.add(id);persist();renderList();$$('.mini[data-act="fav"]').forEach(b=>b.classList.toggle('on',favs.has(b.dataset.id)));updTrip();const b=$('#favBtn');b&&b.classList.toggle('on',favs.has(id));toast(favs.has(id)?'أُضيف إلى رحلتي':'أُزيل من رحلتي')}
 function updTrip(){const b=$('#tripBtn');if(b)b.innerHTML=svg('heart')+'رحلتي ('+favs.size+')';const g=$('#gTrip');if(g)g.querySelector('.gtip')&&(g.querySelector('.gtip').textContent='رحلتي ('+favs.size+')')}
 function deleteSite(id){
@@ -2415,11 +2452,11 @@ function importForm(){
 /* ---------------- Google Drive: حفظ تلقائي ومزامنة (html-drive-autosync-v2) ---------------- */
 function slim(s){const o=Object.assign({},s);delete o._h;delete o.km;delete o.eta;return o}
 function idbDo(mode,fn){return new Promise((res,rej)=>{const q=indexedDB.open('oman-sync',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onerror=()=>rej(q.error);q.onsuccess=()=>{const db=q.result,tx=db.transaction('kv',mode),r=fn(tx.objectStore('kv'));tx.oncomplete=()=>{db.close();res(r&&r.result)};tx.onerror=()=>rej(tx.error)}})}
-const curShared=()=>({filters:fcfg,rows:sites.map(slim),regions,kpis,types:customTypes,services:customServices,labels,icons:customIcons,tables:savedTables,contact,hero:heroSlides});
+const curShared=()=>({filters:fcfg,rows:sites.map(slim),regions,kpis,types:customTypes,services:customServices,labels,icons:customIcons,tables:savedTables,contact,hero:heroSlides,auth:drvAuth});
 const drvCore=()=>JSON.stringify(curShared());
 let lastCore='';
 /* بصمة ثابتة لأي قيمة: ترتيب المفاتيح + حذف الحقول المحسوبة والفارغة كي لا تختلف البصمة بين الأجهزة */
-const SH_ARR=['rows','regions','kpis','types','services','tables'],SH_OBJ=['filters','labels','icons','contact','hero'];
+const SH_ARR=['rows','regions','kpis','types','services','tables'],SH_OBJ=['filters','labels','icons','contact','hero','auth'];
 function stab(v){
   if(Array.isArray(v))return '['+v.map(stab).join(',')+']';
   if(v&&typeof v==='object')return '{'+Object.keys(v).filter(k=>k[0]!=='_'&&k!=='km'&&k!=='eta'&&v[k]!=null&&v[k]!==''&&!(Array.isArray(v[k])&&!v[k].length)).sort().map(k=>JSON.stringify(k)+':'+stab(v[k])).join(',')+'}';
@@ -2467,6 +2504,7 @@ function applyShared(d){
   if(Array.isArray(d.tables))savedTables=d.tables;
   if(d.contact&&typeof d.contact==='object')contact=Object.assign(contact,d.contact);
   if(Array.isArray(d.hero))heroSlides=d.hero;
+  if(d.auth&&d.auth.ct)drvAuth=d.auth;
   if(d.filters&&typeof d.filters==='object'){fcfg=Object.assign({hide:{},hideT:[],custom:[],delT:[]},d.filters);F.cx={}}
   syncTypeIds();
   rebuildMarkers();kpiBuilt='';persist(true);applyLabels();
@@ -2558,7 +2596,7 @@ window.DS=(function(){
   let pickData=null;
   /* meta=true: فحص خفيف (الطابع الزمني فقط) قبل تنزيل الملف كاملًا */
   async function pull(meta){
-    const adm=isAdm();
+    const adm=isAdm();D.loaded=D.loaded||false;
     if(meta){
       try{const m=await post({action:adm?'drive_meta':'public_meta'});
         if(!m.empty&&(+m.ts||0)<=(+g(LK.seen)||0)&&getBase()){if(!g(LK.pend))okBadge();return}}
@@ -2573,6 +2611,7 @@ window.DS=(function(){
       return;
     }
     const rts=+d.ts||+j.ts||0,seen=sites.length?(+g(LK.seen)||0):0,base=getBase();
+    D.loaded=true;
     /* جهاز عرض: نسخة Drive كما هي دائمًا */
     if(!adm){
       if(rts!==seen||!base||!sameBase(baseOf(curShared()),baseOf(d))){await applyFull(d,rts);ub.hidden=true}
@@ -2646,6 +2685,10 @@ function driveForm(){
   <label class="tgck" style="margin:6px 0"><input type="checkbox" id="dvA"${DRV_AUTO.get()?' checked':''}> المزامنة التلقائية (حفظ + جلب)</label>
   <p class="hint" id="dvInfo"></p>
   <div class="mrow" style="flex-wrap:wrap"><button class="btn" id="dvTest" type="button">اختبار الاتصال</button><button class="btn pri" id="dvSave" type="button" style="flex:none">${svg('check')}حفظ الإعداد وبدء المزامنة</button></div>
+  <h4 class="dayh" style="margin-top:14px">🔐 تفعيل الحفظ بكلمة المدير</h4>
+  <p class="hint" id="auSt">${drvAuth?'✅ مفعّل منذ '+new Date(drvAuth.at||0).toLocaleDateString('ar-OM')+' — الدخول بكلمة المدير في أي جهاز يفعّل الحفظ تلقائيًا.':'غير مفعّل — كل جهاز يحتاج رمز الحماية للحفظ.'} تُشفَّر قيمة الرمز بكلمة المدير وتُحفظ مع البيانات في Drive؛ لا تُكتب في الملف ولا تظهر لأحد.</p>
+  <div class="frm"><div class="f">كلمة المدير الجديدة (10 خانات فأكثر: حروف وأرقام)<input id="auP1" type="password" autocomplete="new-password" dir="ltr"></div><div class="f">تأكيد كلمة المدير<input id="auP2" type="password" autocomplete="new-password" dir="ltr"></div></div>
+  <div class="mrow"><button class="btn pri" id="auSet" type="button" style="flex:none">${drvAuth?'تغيير كلمة المدير':'تفعيل الحفظ بكلمة المدير'}</button></div>
   <h4 class="dayh" style="margin-top:14px">توحيد البيانات بين الأجهزة</h4>
   <p class="hint">إن اختلفت الأعداد بين جهازين: اعتمد النسخة الصحيحة من الجهاز الصحيح، أو اجلب نسخة Drive على الجهاز المختلف.</p>
   <div class="mrow" style="flex-wrap:wrap"><button class="btn" id="dvPull" type="button">📥 جلب نسخة Drive كاملة (استبدال بيانات هذا الجهاز)</button><button class="btn" id="dvPush" type="button">📤 اعتماد نسخة هذا الجهاز كمرجع وإرسالها</button></div>
@@ -2666,6 +2709,20 @@ function driveForm(){
       info('جارٍ الاختبار…');
       try{const r=await DS.test();info(r.folderAccess?('✅ الاتصال سليم'+(r.tokenConfigured?'':' — لكن TOKEN غير مضبوط في Script properties')+(r.dataFileExists?' · ملف البيانات موجود':' · لا يوجد ملف بيانات بعد')):'❌ لا يستطيع السكربت الوصول للمجلد — شغّل دالة من المحرر ووافق على الصلاحيات')}
       catch(e){info('❌ '+(e&&e.name==='AbortError'?'انتهت المهلة':(e&&e.message)||'فشل الاتصال')+(e&&e.message==='Failed to fetch'?' — تحقق من الرابط/الإنترنت، أو افتح الصفحة كملف مستقل':''))}
+    };
+    $('#auSet').onclick=async()=>{
+      const a=$('#auP1').value,b=$('#auP2').value;
+      if(!drvOn())return info('أدخل رمز الحماية في هذا الجهاز واحفظ أولًا — التفعيل يشفّر الرمز الموجود هنا');
+      if(a.length<10||!/[A-Za-z\u0600-\u06FF]/.test(a)||!/\d/.test(a))return info('كلمة المدير يجب أن تكون 10 خانات فأكثر وتحتوي حروفًا وأرقامًا');
+      if(a!==b)return info('كلمتا المرور غير متطابقتين');
+      const btn=$('#auSet');btn.disabled=true;info('جارٍ التحقق من رمز الحماية…');
+      try{
+        const r=await DS.test();if(!r||!r.folderName)throw new Error('رمز الحماية في هذا الجهاز غير صحيح — صحّحه أولًا');
+        info('جارٍ التشفير…');drvAuth=await authMake(a,TK.get());persist();
+        $('#auP1').value=$('#auP2').value='';
+        $('#auSt').textContent='✅ تم التفعيل — من الآن: الدخول بكلمة المدير الجديدة في أي جهاز يفعّل الحفظ. كلمة المدير القديمة لم تعد تعمل.';
+        info('تم — تُرسل إلى Drive الآن');toast('تم تفعيل الحفظ بكلمة المدير');
+      }catch(e){info('❌ '+(e.message||'تعذّر التفعيل'))}finally{btn.disabled=false}
     };
     $('#dvPull').onclick=()=>askConfirm('استبدال بيانات هذا الجهاز ('+sites.length+' موقع) بنسخة Drive؟ تُحفظ نسخة احتياطية للتراجع.',()=>{info('جارٍ جلب نسخة Drive…');DS.useDrive()});
     $('#dvPush').onclick=()=>{if(!drvOn()){info('أدخل رمز الحماية واحفظ أولًا');return}askConfirm('اعتماد نسخة هذا الجهاز ('+sites.length+' موقع) كمرجع واستبدال نسخة Drive بها؟ ستأخذها كل الأجهزة.',()=>{info('جارٍ الإرسال…');DS.useMine()})};
@@ -3390,7 +3447,7 @@ function runRoute(pts,t){
 function openModal(html,mount){const m=$('#mdl'),c=$('#mdlC');c.className='mdl-c glass';c.innerHTML=html;m.classList.add('on');mount&&mount(c);const x=$('.mx',c);if(x)x.onclick=closeModal}
 function closeModal(){$('#mdl').classList.remove('on');if(picking)cancelPick()}
 $('#mdl').addEventListener('pointerdown',e=>{if(e.target.id==='mdl')closeModal()});
-function setAdmin(v){admin=v;document.body.classList.toggle('admin',v);try{sessionStorage.setItem('oman-admin',v?'1':'0')}catch(e){}$('#adminBtn').classList.toggle('on',v);if(pop.classList.contains('on')&&selectedId){const s=siteById(selectedId);s&&openPop(s)}renderKPIs();renderHero();setTimeout(()=>dispatchEvent(new Event('resize')),60)}
+function setAdmin(v){admin=v;if(!v&&TKS.get()){TKS.set('');try{DS.start()}catch(e){}}document.body.classList.toggle('admin',v);try{sessionStorage.setItem('oman-admin',v?'1':'0')}catch(e){}$('#adminBtn').classList.toggle('on',v);if(pop.classList.contains('on')&&selectedId){const s=siteById(selectedId);s&&openPop(s)}renderKPIs();renderHero();setTimeout(()=>dispatchEvent(new Event('resize')),60)}
 $('#adminBtn').onclick=()=>{if(admin){setAdmin(false);toast('تم الخروج من وضع المدير');return}pinModal()};
 $$('#adminbar .abtn').forEach(b=>{
   const map2={addSite:['plusc','إضافة موقع'],addKpi:['tag','إضافة مؤشر KPI'],regions:['landmark','إدارة المناطق والولايات'],labels:['edit','تعديل العناوين'],icons:['img','إدارة الأيقونات'],geo:['code','قاعدة GeoJSON'],imp:['upload','استيراد البيانات'],exp:['dl','تصدير البيانات'],drv:['upload','Google Drive (المزامنة)'],gs:['table','ربط Google Sheet'],wipe:['trash','حذف البيانات'],logout:['out','خروج']};
