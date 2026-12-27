@@ -1026,7 +1026,7 @@ html:not([lang="ar"]) .sels select{direction:ltr;text-align:right}
     <span class="t" data-t="brandT">سندباد عمان</span>
   </div>
   <!-- شريط تبديل اللغات: كبسولة منزلقة -->
-  <div class="langcap" id="langCap" role="radiogroup" aria-label="اللغة / Language" data-i18n-skip>
+  <div class="langcap" id="langCap" role="radiogroup" aria-label="اللغة / Language" data-i18n-skip="">
     <i class="lthumb" aria-hidden="true"></i>
     <button type="button" role="radio" data-lang="ar" lang="ar" aria-checked="true">العربية</button>
     <button type="button" role="radio" data-lang="en" lang="en" aria-checked="false" tabindex="-1">English</button>
@@ -1110,6 +1110,7 @@ html:not([lang="ar"]) .sels select{direction:ltr;text-align:right}
     <div class="ov notice glass" id="notice"></div>
     <div class="ov adminbar glass" id="adminbar">
       <b>لوحة المدير</b>
+      <button class="abtn" data-a="vis"></button>
       <button class="abtn" data-a="addSite"></button>
       <button class="abtn" data-a="addKpi"></button>
       <button class="abtn" data-a="regions"></button>
@@ -1196,6 +1197,12 @@ html:not([lang="ar"]) .sels select{direction:ltr;text-align:right}
 @media(prefers-reduced-motion:reduce){.gsx-ov *{animation:none!important;transition:none!important}}
 .abtn [data-gsx-badge]{margin-inline-start:auto;background:var(--gold);color:#1a1206;border-radius:20px;padding:1px 8px;font-size:11px;font-weight:700}
 .abtn [data-gsx-badge][hidden]{display:none}
+/* عدّاد الزوار (المدير فقط) */
+.visn{margin-inline-start:auto;background:var(--gold);color:#1a1206;border-radius:20px;padding:1px 8px;font-size:11px;font-weight:700}
+@media(max-width:700px){.adminbar{gap:5px;max-height:calc(100% - 94px);overflow-y:auto}.abtn{flex:none;padding-block:6px}}
+.vist{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+.vist th,.vist td{padding:8px 10px;text-align:start;border-bottom:1px solid var(--stroke)}
+.vist th{color:var(--goldT);font-weight:600}
 </style>
 
 <script>
@@ -6094,7 +6101,24 @@ const GSX = (function(){
 "تحقق من الرابط/الإنترنت، أو افتح الصفحة كملف مستقل":["Check the link and the internet, or open the page as a separate file","Vérifiez le lien et Internet, ou ouvrez la page en tant que fichier séparé","लिंक और इंटरनेट की जांच करें, या पृष्ठ को एक अलग फ़ाइल के रूप में खोलें"],
 "لكن TOKEN غير مضبوط في Script properties":["but TOKEN is not set in Script properties","mais TOKEN n'est pas défini dans les propriétés Script","लेकिन TOKEN स्क्रिप्ट गुणों में सेट नहीं है"],
 "اليوم {} —":["Day {} —","Jour {} —","दिन {} —"],
-"يبدأ 08:00":["starts 08:00","début 08:00","08:00 बजे शुरू"]
+"يبدأ 08:00":["starts 08:00","début 08:00","08:00 बजे शुरू"],
+"عدد الزوار":["Visitors","Visiteurs","आगंतुक"],
+"إجمالي الزوار":["Total visitors","Total des visiteurs","कुल आगंतुक"],
+"إجمالي الزيارات":["Total visits","Total des visites","कुल विज़िट"],
+"زوار اليوم":["Visitors today","Visiteurs aujourd'hui","आज के आगंतुक"],
+"زيارات اليوم":["Visits today","Visites aujourd'hui","आज की विज़िट"],
+"آخر 7 أيام":["Last 7 days","7 derniers jours","पिछले 7 दिन"],
+"الزوار":["Visitors","Visiteurs","आगंतुक"],
+"الزيارات":["Visits","Visites","विज़िट"],
+"بدأ العدّ في":["Counting since","Comptage depuis le","गिनती शुरू"],
+"لم تُسجَّل أي زيارة بعد":["No visits recorded yet","Aucune visite enregistrée","अभी तक कोई विज़िट दर्ज नहीं"],
+"كل متصفح يُحسب زائرًا واحدًا، وأجهزة المدير لا تُحسب.":["Each browser counts as one visitor. Admin devices are not counted.","Chaque navigateur compte pour un visiteur. Les appareils de l'administrateur ne sont pas comptés.","हर ब्राउज़र एक आगंतुक गिना जाता है। व्यवस्थापक के डिवाइस नहीं गिने जाते।"],
+"تحديث":["Refresh","Actualiser","रीफ़्रेश"],
+"جارٍ التحميل…":["Loading…","Chargement…","लोड हो रहा है…"],
+"فعّل الحفظ في Drive على هذا الجهاز أولًا ليظهر عدد الزوار":["Enable saving to Drive on this device first to see the visitor count","Activez d'abord l'enregistrement dans Drive sur cet appareil pour voir le nombre de visiteurs","आगंतुक संख्या देखने के लिए पहले इस डिवाइस पर Drive में सहेजना चालू करें"],
+"العدّاد غير مفعّل بعد — أضف Visitors.gs إلى السكربت وانشر New version":["The counter is not active yet. Add Visitors.gs to the script and publish a new version","Le compteur n'est pas encore actif. Ajoutez Visitors.gs au script et publiez une nouvelle version","काउंटर अभी सक्रिय नहीं है। स्क्रिप्ट में Visitors.gs जोड़ें और नया संस्करण प्रकाशित करें"],
+"رمز الحماية غير صحيح — راجع إعدادات الربط":["The token is incorrect. Check the link settings","Le jeton est incorrect. Vérifiez les paramètres de liaison","टोकन ग़लत है। लिंक सेटिंग जाँचें"],
+"تعذّر جلب عدد الزوار — تحقق من الإنترنت ثم اضغط تحديث":["Could not load the visitor count. Check the internet, then press Refresh","Impossible de charger le nombre de visiteurs. Vérifiez Internet, puis appuyez sur Actualiser","आगंतुक संख्या लोड नहीं हुई। इंटरनेट जाँचें, फिर रीफ़्रेश दबाएँ"]
 }</script>
 <script id="i18n-code">
 /* ===================== الترجمة المحلية (بدون أي خدمة خارجية) =====================
@@ -6349,6 +6373,7 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');
 
 /* ---------------- 2) الأيقونات والأنواع ---------------- */
 const IC={
+ users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.500-6s6.500 2.400 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.300c2.200.800 3.500 2.800 3.500 5.700"/>',
  chat:'<path d="M21 12a8 8 0 0 1-11.7 7L4 20l1.2-4.5A8 8 0 1 1 21 12Z"/><path d="M9 11h6M9 14h4"/>',
  pin:'<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
@@ -8337,13 +8362,42 @@ function runRoute(pts,t){
 function openModal(html,mount){const m=$('#mdl'),c=$('#mdlC');c.className='mdl-c glass';c.innerHTML=html;m.classList.add('on');mount&&mount(c);const x=$('.mx',c);if(x)x.onclick=closeModal}
 function closeModal(){$('#mdl').classList.remove('on');if(picking)cancelPick()}
 $('#mdl').addEventListener('pointerdown',e=>{if(e.target.id==='mdl')closeModal()});
-function setAdmin(v){admin=v;if(!v&&TKS.get()){TKS.set('');try{DS.start()}catch(e){}}document.body.classList.toggle('admin',v);try{sessionStorage.setItem('oman-admin',v?'1':'0')}catch(e){}$('#adminBtn').classList.toggle('on',v);if(pop.classList.contains('on')&&selectedId){const s=siteById(selectedId);s&&openPop(s)}renderKPIs();renderHero();setTimeout(()=>dispatchEvent(new Event('resize')),60)}
+function setAdmin(v){admin=v;if(!v&&TKS.get()){TKS.set('');try{DS.start()}catch(e){}}document.body.classList.toggle('admin',v);try{sessionStorage.setItem('oman-admin',v?'1':'0')}catch(e){}$('#adminBtn').classList.toggle('on',v);if(v)visRefresh();if(pop.classList.contains('on')&&selectedId){const s=siteById(selectedId);s&&openPop(s)}renderKPIs();renderHero();setTimeout(()=>dispatchEvent(new Event('resize')),60)}
 $('#adminBtn').onclick=()=>{if(admin){setAdmin(false);toast('تم الخروج من وضع المدير');return}pinModal()};
 $$('#adminbar .abtn').forEach(b=>{
-  const map2={addSite:['plusc','إضافة موقع'],addKpi:['tag','إضافة مؤشر KPI'],regions:['landmark','إدارة المناطق والولايات'],labels:['edit','تعديل العناوين'],icons:['img','إدارة الأيقونات'],geo:['code','قاعدة GeoJSON'],imp:['upload','استيراد البيانات'],exp:['dl','تصدير البيانات'],drv:['upload','Google Drive (المزامنة)'],gs:['table','ربط Google Sheet'],wipe:['trash','حذف البيانات'],logout:['out','خروج']};
-  const m=map2[b.dataset.a];b.innerHTML=svg(m[0])+m[1];
-  b.onclick=()=>({addSite:()=>siteForm(),regions:()=>regionsForm(),labels:()=>setEditLabels(!document.body.classList.contains('editlabels')),addKpi:kpiForm,icons:iconForm,geo:geoForm,imp:importForm,exp:exportForm,drv:driveForm,gs:()=>{}/* يفتحها GSX */,wipe:wipeForm,logout:()=>{setAdmin(false)}})[b.dataset.a]();
+  const map2={vis:['users','عدد الزوار'],addSite:['plusc','إضافة موقع'],addKpi:['tag','إضافة مؤشر KPI'],regions:['landmark','إدارة المناطق والولايات'],labels:['edit','تعديل العناوين'],icons:['img','إدارة الأيقونات'],geo:['code','قاعدة GeoJSON'],imp:['upload','استيراد البيانات'],exp:['dl','تصدير البيانات'],drv:['upload','Google Drive (المزامنة)'],gs:['table','ربط Google Sheet'],wipe:['trash','حذف البيانات'],logout:['out','خروج']};
+  const m=map2[b.dataset.a];b.innerHTML=svg(m[0])+m[1]+(b.dataset.a==='vis'?'<span class="visn" id="visN">…</span>':'');
+  b.onclick=()=>({vis:visForm,addSite:()=>siteForm(),regions:()=>regionsForm(),labels:()=>setEditLabels(!document.body.classList.contains('editlabels')),addKpi:kpiForm,icons:iconForm,geo:geoForm,imp:importForm,exp:exportForm,drv:driveForm,gs:()=>{}/* يفتحها GSX */,wipe:wipeForm,logout:()=>{setAdmin(false)}})[b.dataset.a]();
 });
+/* عدد الزوار: يظهر على الزر، والتفاصيل في نافذة. الدوال هنا، والتسجيل في القسم 12 */
+const visFmt=n=>(+n||0).toLocaleString('en-US');
+async function visLoad(){
+  lsx.set(KEY+'-visit-skip','1');   /* هذا جهاز مدير: لا تُحسب زياراته */
+  try{const j=await DS.call({action:'visit_stats'});$('#visN').textContent=visFmt(j.visitors);return j}
+  catch(e){$('#visN').textContent='—';throw e}
+}
+function visRefresh(){visLoad().catch(()=>{})}
+function visErr(e){
+  if(!drvOn())return 'فعّل الحفظ في Drive على هذا الجهاز أولًا ليظهر عدد الزوار';
+  if(/غير معروف/.test(e.message))return 'العدّاد غير مفعّل بعد — أضف Visitors.gs إلى السكربت وانشر New version';
+  return e.auth?'رمز الحماية غير صحيح — راجع إعدادات الربط':'تعذّر جلب عدد الزوار — تحقق من الإنترنت ثم اضغط تحديث';
+}
+function visForm(){
+  openModal(`<h3>عدد الزوار <button class="tbtn mx" style="width:36px;height:36px" aria-label="إغلاق">${svg('x')}</button></h3><div id="visB" aria-live="polite"></div><div class="mrow"><button class="btn pri" id="visR" type="button" style="flex:none">تحديث</button></div>`,()=>{
+    const load=async()=>{
+      const put=h=>{const b=$('#visB');if(b)b.innerHTML=h},btn=$('#visR');
+      put('<p class="hint">جارٍ التحميل…</p>');btn.disabled=true;
+      try{
+        const j=await visLoad(),wk=j.week||[],t=j.today||{};
+        put(`<div class="rg-st"><div><b>${visFmt(j.visitors)}</b><span>إجمالي الزوار</span></div><div><b>${visFmt(j.visits)}</b><span>إجمالي الزيارات</span></div><div><b>${visFmt(t.visitors)}</b><span>زوار اليوم</span></div><div><b>${visFmt(t.visits)}</b><span>زيارات اليوم</span></div></div>
+        <table class="vist"><thead><tr><th>آخر 7 أيام</th><th>الزوار</th><th>الزيارات</th></tr></thead><tbody>${wk.map(d=>`<tr><td><span dir="ltr">${esc(d.day)}</span></td><td>${visFmt(d.visitors)}</td><td>${visFmt(d.visits)}</td></tr>`).join('')}</tbody></table>
+        <p class="hint" style="margin-top:10px">${j.since?`<span>بدأ العدّ في</span> <span dir="ltr">${new Date(+j.since).toLocaleDateString('en-CA',{timeZone:'Asia/Muscat'})}</span>`:'<span>لم تُسجَّل أي زيارة بعد</span>'}</p><p class="hint">كل متصفح يُحسب زائرًا واحدًا، وأجهزة المدير لا تُحسب.</p>`);
+      }catch(e){put('<p class="hint">'+visErr(e)+'</p>')}
+      btn.disabled=false;
+    };
+    $('#visR').onclick=load;load();
+  });
+}
 $('#addKpiBtn').innerHTML=svg('plusc')+'إضافة مؤشر';$('#addKpiBtn').onclick=kpiForm;
 
 /* اختيار إحداثيات من الخريطة */
@@ -9281,5 +9335,21 @@ function heroForm(){
 }
 heroReady=true;renderHero();
 DS.start();
+/* ---------------- 12) عدّاد الزوار ----------------
+   الزيارة تُسجَّل في السكربت المنشور (Visitors.gs) فتُحسب من كل الأجهزة، والأعداد لا تُعاد إلا برمز الحماية.
+   لا تُرسل أي بيانات عن الزائر: فقط وقت آخر زيارة من هذا المتصفح، لتمييز الزائر الجديد من العائد. */
+const VIS_K=KEY+'-visit',VIS_ME=KEY+'-visit-skip',VIS_GAP=30*60000;   /* العودة بعد 30 دقيقة = زيارة جديدة */
+async function visHit(){
+  if(!/^https?:$/.test(location.protocol)||navigator.webdriver||!DRV_RE.test(DU.get()))return;   /* الملف المفتوح من الجهاز لا يُحسب */
+  if(admin||TK.get()||lsx.get(VIS_ME))return;                                                  /* أجهزة المدير لا تُحسب */
+  const last=+lsx.get(VIS_K)||0;
+  if(last&&Date.now()-last<VIS_GAP)return;
+  try{
+    const r=await fetch(DU.get(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'visit_hit',last}),redirect:'follow'});
+    const j=await r.json();if(j&&j.ok)lsx.set(VIS_K,String(Date.now()));
+  }catch(e){/* لا يؤثر على الصفحة — يُعاد عند الفتح التالي */}
+}
+setTimeout(visHit,2500);
+if(admin)visRefresh();
 })();
 </script></body></html>
