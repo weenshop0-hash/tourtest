@@ -1026,7 +1026,7 @@ html:not([lang="ar"]) .sels select{direction:ltr;text-align:right}
     <span class="t" data-t="brandT">سندباد عمان</span>
   </div>
   <!-- شريط تبديل اللغات: كبسولة منزلقة -->
-  <div class="langcap" id="langCap" role="radiogroup" aria-label="اللغة / Language" data-i18n-skip="">
+  <div class="langcap" id="langCap" role="radiogroup" aria-label="اللغة / Language" data-i18n-skip>
     <i class="lthumb" aria-hidden="true"></i>
     <button type="button" role="radio" data-lang="ar" lang="ar" aria-checked="true">العربية</button>
     <button type="button" role="radio" data-lang="en" lang="en" aria-checked="false" tabindex="-1">English</button>
@@ -6565,6 +6565,49 @@ const TOURS=[
  {id:'t6',name:'الباطنة والظاهرة',icon:'castle',color:'#e2703a',desc:'صحار الساحلية، ثم البريمي، ثم مقابر بات الأثرية قرب عبري.',start:MUSCAT,stops:['sohar','khandaq','bat'],speed:88},
  {id:'t7',name:'فيوردات مسندم',icon:'beach',color:'#9b7be0',desc:'جولة في خصب: القلعة ثم رحلة بالدهو بين الفيوردات.',start:{name:'مطار خصب',lat:26.1710,lng:56.2400},stops:['khasab','najd'],speed:45}
 ];
+/* محطات المسارات: المفتاح المختصر ← [معرّف المكان في بيانات المنصة، اسمه].
+   يُبحث بالمعرّف أولًا ثم بالاسم، والمحطة غير الموجودة في البيانات تُتجاوز وتظهر تلقائيًا عند إضافة المكان. */
+const TOUR_STOPS={
+ mosque:['sultan_qaboos_grand_mosque','جامع السلطان قابوس الأكبر'],
+ opera:['royal_opera_house_muscat','دار الأوبرا السلطانية مسقط'],
+ qurum:['qurum_beach','شاطئ القرم'],
+ mutrah:['mutrah_souq','سوق مطرح التقليدي'],
+ qasr:['al_alam_palace','قصر العلم العامر'],
+ nakhal:['nakhal_fort','حصن نخل'],
+ rustaq:['rustaq_fort','قلعة الرستاق'],
+ jabrin:['jabreen_castle','حصن جبرين'],
+ bahla:['bahla_fort_unesco','قلعة بهلاء (موقع تراث عالمي)'],
+ nizwa:['nizwa_fort','قلعة نزوى'],
+ akhdar:['saiq_plateau','هضبة سيق'],
+ shams:['jabal_shams_summit_balcony','جبل شمس (مطل شرفة النخور - جراند كانيون عُمان)'],
+ bimmah:['bimmah_sinkhole','هوية نجم (متنزه هوية نجم)'],
+ wshab:['wadi_shab_pools_and_cave','وادي شاب (البرك الفيروزية والكهف المائي)'],
+ qalhat:['ancient_city_of_qalhat_unesco','مدينة قلهات الأثرية (موقع تراث عالمي)'],
+ sur:['sur_dhow_shipyard','مصنع السفن الخشبية التقليدية بصور'],
+ jinz:['ras_al_jinz_turtle_reserve','محمية السلاحف برأس الجنز'],
+ wbk:['wadi_bani_khalid_pools','برك وادي بني خالد المائية (مقّل)'],
+ wahiba:['wahiba_sands_bidiyah','رمال الشرقية (رمال آل وهيبة)'],
+ mugh:['al_mughsail_beach','شاطئ المغسيل'],
+ baleed:['al_baleed_archaeological_park','منتزه البليد الأثري'],
+ razat:['ain_razat','عين رزات'],
+ darbat:['wadi_darbat_waterfalls','شلالات وادي دربات'],
+ rori:['sumhuram_archaeological_city','مدينة سمهرم الأثرية (خور روري)'],
+ mirbat:['mirbat_castle','حصن مرباط'],
+ shisr:['ubar_lost_city_shisr','مدينة أوبار الأثرية (شصر)'],
+ sohar:['sohar_fort','قلعة صحار ومتحفها'],
+ khandaq:['','حصن الخندق'],
+ bat:['bat_archaeological_tombs_unesco','مدافن ومقابر بات الأثرية (موقع تراث عالمي)'],
+ khasab:['khasab_castle','قلعة خصب'],
+ najd:['khor_sham_fjord','خور شم (مضيق مسندم البحري)']
+};
+TOURS.forEach(t=>t.keys=t.stops.slice());
+function linkTours(){
+  const ids=new Set(sites.map(s=>s.id)),names=new Map(sites.map(s=>[norm(s.name).trim(),s.id]));
+  TOURS.forEach(t=>{t.stops=t.keys.map(k=>{
+    const [id,name]=TOUR_STOPS[k]||[];
+    return ids.has(id)?id:names.get(norm(name).trim())||(ids.has(k)?k:'');
+  }).filter(Boolean)});
+}
 const TYPE_ICON_FOR_TOUR={castle:'castle',culture:'culture',beach:'beach',wadi:'wadi'};
 
 /* ---------------- 5) الحالة والتخزين ---------------- */
@@ -8282,6 +8325,7 @@ function plan(t,startMin,days){
   return {stops:out,totalKm,driveMin,days:day,visitMin:stops.reduce((a,s)=>a+s.visit,0)};
 }
 function tourCards(){
+  linkTours();
   $('#tcards').innerHTML=TOURS.map((t,i)=>{
     const p=plan(t,8*60);
     return `<button class="tc glass${tourActive&&tourActive.id===t.id?' on':''}" data-t="${t.id}" style="--c:${t.color};animation:fadeUp .7s ${i*80}ms var(--soft) both">
@@ -8294,6 +8338,7 @@ function tourCards(){
 let startMin=8*60;
 function selectTour(id,scroll){
   const t=id==='custom'?customTour:TOURS.find(x=>x.id===id);if(!t)return;
+  if(!t.stops.some(siteById)){toast('لا توجد أماكن مسجلة هنا بعد');return}
   closePop();
   tourActive={id,ids:new Set(t.stops)};
   F.gov=F.wil=F.area='';F.types.clear();F.unesco=false;setQuery('');
