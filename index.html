@@ -6625,10 +6625,14 @@ const saved=store.get(KEY,null)||window.__SEED||{};
 /* Google Drive (مزامنة تلقائية): الرابط والرمز يُحفظان في localStorage فقط ولا يدخلان الملف المنزَّل.
    لربط كل المتصفحات: افتح الملف بـ Notepad، ابحث عن DRV_PRESET وضع الرابط والرمز بين علامتي الاقتباس ثم احفظ بترميز UTF-8 (لا ترسل الملف لأحد بعد ذلك). */
 /* الرابط مدمج داخل الملف (آمن: يسمح بالقراءة فقط). الرمز Token لا يوضع هنا أبدًا — يُدخله المدير على أجهزته فقط */
-const DRV_PRESET={url:'https://script.google.com/macros/s/AKfycbyydvR8GaRKINTHehdiWN-EJCb7vtnX-Iet91CH-fZ-__toNkQPYaxabzRoDdyGcZEJTg/exec',token:''};
+const DRV_PRESET={url:'https://script.google.com/macros/s/AKfycby3uVpoYtmuI-aCLCozv-4iawwAVh6RG4lX5bs0RYhk_RV2bNWwtldBPXyEbIYktZcG/exec',token:''};
 const DRV_RE=/^https:\/\/script\.google(usercontent)?\.com\/\S+$/;
 const lsx={get(k){try{return localStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
-const DU={get:()=>lsx.get(KEY+'-drv-url')||DRV_PRESET.url,set:v=>lsx.set(KEY+'-drv-url',v)};
+/* روابط نشر قديمة: أي متصفح حفظها (أو رمز ربط قديم يحملها) يُحوَّل تلقائيًا إلى الرابط الحالي */
+const DRV_OLD=['AKfycbyydvR8GaRKINTHehdiWN-EJCb7vtnX-Iet91CH-fZ-__toNkQPYaxabzRoDdyGcZEJTg'];
+const drvUrlNow=u=>DRV_OLD.some(id=>String(u||'').includes(id))?DRV_PRESET.url:u;
+const DU={get:()=>drvUrlNow(lsx.get(KEY+'-drv-url'))||DRV_PRESET.url,set:v=>lsx.set(KEY+'-drv-url',drvUrlNow(v))};
+{const u=lsx.get(KEY+'-drv-url');if(u&&drvUrlNow(u)!==u)DU.set(u)}
 const ssx={get(k){try{return sessionStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
 /* الرمز: إما محفوظ يدويًا في هذا المتصفح (localStorage) أو مفكوك من كلمة المدير لهذه الجلسة فقط (sessionStorage) */
 const TK={get:()=>lsx.get(KEY+'-drv-token')||ssx.get(KEY+'-drv-tks'),set:v=>lsx.set(KEY+'-drv-token',v)};
@@ -7694,7 +7698,7 @@ function driveForm(){
         const v=$('#dvQ').value.trim();if(!/^MD1\./.test(v))throw 0;
         const o=JSON.parse(decodeURIComponent(escape(atob(v.slice(4)))));
         if(!DRV_RE.test(o.u||'')||!o.t)throw 0;
-        DU.set(o.u);TK.set(o.t);DRV_AUTO.set(true);$('#dvU').value=o.u;$('#dvT').value=o.t;info('تم تطبيق الرمز — جارٍ المزامنة…');DS.start();toast('تم الربط');
+        DU.set(o.u);TK.set(o.t);DRV_AUTO.set(true);$('#dvU').value=DU.get();$('#dvT').value=o.t;info('تم تطبيق الرمز — جارٍ المزامنة…');DS.start();toast('تم الربط');
       }catch(e){toast('رمز الربط غير صالح')}
     };
   });
